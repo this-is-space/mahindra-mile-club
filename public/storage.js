@@ -1,0 +1,7 @@
+export class BrowserStore {
+  constructor(){this.memory=new Map();this.db=null;this.persistent=true;}
+  async open(){this.db=await new Promise((resolve,reject)=>{const request=indexedDB.open('adrenox-atlas-cloud-v1',1);request.onupgradeneeded=()=>request.result.createObjectStore('records',{keyPath:'key'});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+  async all(prefix){const rows=await new Promise((resolve,reject)=>{const request=this.db.transaction('records').objectStore('records').getAll(IDBKeyRange.bound(prefix,prefix+'\uffff'));request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});return rows;}
+  async put(key,value){this.memory.set(key,value);if(!this.db||!this.persistent)return;await new Promise((resolve,reject)=>{const tx=this.db.transaction('records','readwrite');tx.objectStore('records').put({key,value});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);}).catch(error=>{this.persistent=false;throw error;});}
+  async clear(prefix){for(const key of this.memory.keys())if(key.startsWith(prefix))this.memory.delete(key);if(!this.db)return;await new Promise((resolve,reject)=>{const tx=this.db.transaction('records','readwrite');tx.objectStore('records').delete(IDBKeyRange.bound(prefix,prefix+'\uffff'));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+}

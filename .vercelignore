@@ -1,0 +1,10 @@
+.env*
+!.env.example
+test/
+test-artifacts/
+*.zip
+*.log
+node_modules/
+.git/
+
+.local/

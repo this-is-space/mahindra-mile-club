@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vercel/
+.env*
+!.env.example
+*.zip
+*.log
+test-artifacts/
+
+.local/
+
+.DS_Store
