@@ -15,7 +15,7 @@ Open http://127.0.0.1:3000. The prefilled credentials are fictional; enter OTP *
 ## Deploy to Vercel
 
 1. Put **this folder alone** in a private Git repository, or select `adrenox-vercel` as the Vercel project's root directory. Do not publish the parent reverse-engineering workspace: it may contain personal exports or login sessions.
-2. Create an Upstash Redis database, preferably near Mumbai. Copy its **REST URL** and **REST token** into the Vercel project's server environment variables below.
+2. Create an Upstash Redis database, preferably near Mumbai. Connect it to the project through Vercel Storage for **Production**; the automatically supplied `KV_REST_API_URL` and `KV_REST_API_TOKEN` are supported. Alternatively, set the `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` variables below. Keep preview databases separate.
 3. Generate a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and set `SESSION_SECRET` to that value. Never put it in client code.
 4. Import the repository into Vercel. Use framework **Other**, Node.js **24.x**, build command **npm run build**, output directory **dist**. `vercel.json` provides these build settings, the `bom1` function region, headers, and 60-second function limit. The native functions are in `api/`.
 5. Set `APP_ORIGIN` to the exact URL users will open, such as `https://your-project.vercel.app`, without a trailing slash. For preview environments, omit this variable to use that deployment's `VERCEL_URL`, or set the exact preview origin. Redeploy after changing environment variables.

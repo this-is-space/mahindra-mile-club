@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {config,seal,unseal,originGuard,setCookie} from '../server/core.js';
+import {config,configured,seal,unseal,originGuard,setCookie} from '../server/core.js';
 import {MemoryStore} from '../server/store.js';
 import {createService} from '../server/service.js';
 import {DemoUpstream} from '../server/demo.js';
@@ -59,4 +59,13 @@ test('nickname is owner-only, public and cannot alter scores or plate visibility
  await h.call('vehicles');assert.equal((await h.call('leaderboard')).data.own[0].nickname,'Explorer <3');
  await h.call('trips',{kind:'day',vehicle,date:calendarWindow().today});row=(await h.call('leaderboard',undefined,{headers:{}})).data.entries[0];assert.equal(row.fuelLitres,0.849);assert.equal(row.fuelCoveredKm,12.4);
  await h.call('auth',{action:'logout'});await assert.rejects(()=>h.call('leaderboard',{action:'nickname',vehicle,nickname:'Anon'}),e=>e.status===401);
+});
+
+test('Vercel Upstash integration variables configure Redis without enabling local or demo mode',()=>{
+ const env={VERCEL:'1',SESSION_SECRET:'a'.repeat(64),KV_REST_API_URL:'https://example.upstash.io',KV_REST_API_TOKEN:'synthetic-write-token',ATLAS_LOCAL_DEV:'1',ATLAS_DEMO:'1',APP_ORIGIN:'https://mahindra-mile-club.vercel.app'};
+ const production=config(env);assert.equal(production.local,false);assert.equal(production.demo,false);assert.equal(production.redisURL,env.KV_REST_API_URL);assert.equal(production.redisToken,env.KV_REST_API_TOKEN);assert(configured(production));
+ assert.equal(config({...env,UPSTASH_REDIS_REST_URL:'https://explicit.upstash.io'}).redisURL,'https://explicit.upstash.io');
+ assert(!configured(config({...env,KV_REST_API_TOKEN:'',KV_REST_API_READ_ONLY_TOKEN:'read-only'})));
+ assert.doesNotThrow(()=>originGuard({headers:{origin:env.APP_ORIGIN,'content-type':'application/json'}},production));
+ assert.throws(()=>originGuard({headers:{origin:'https://other.vercel.app','content-type':'application/json'}},production),e=>e.code==='ORIGIN_REJECTED');
 });

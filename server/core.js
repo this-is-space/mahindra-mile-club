@@ -8,7 +8,7 @@ export function bounded(value,fallback,min,max){const n=Number(value);return Num
 export function config(env=process.env){
   const local=env.ATLAS_LOCAL_DEV==='1'&&!env.VERCEL;
   return {local,demo:local&&env.ATLAS_DEMO==='1',secret:env.SESSION_SECRET,
-    redisURL:env.UPSTASH_REDIS_REST_URL,redisToken:env.UPSTASH_REDIS_REST_TOKEN,
+    redisURL:env.UPSTASH_REDIS_REST_URL||env.KV_REST_API_URL,redisToken:env.UPSTASH_REDIS_REST_TOKEN||env.KV_REST_API_TOKEN,
     parallel:bounded(env.MAX_PARALLEL,6,1,8),globalParallel:bounded(env.GLOBAL_PARALLEL,48,6,200),
     perMinute:bounded(env.ACCOUNT_REQUESTS_PER_MINUTE,240,30,600),
     sessionTTL:bounded(env.SESSION_TTL_SECONDS,7200,300,86400),cacheTTL:bounded(env.CACHE_TTL_SECONDS,600,60,1800),
