@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto';
 import {AppError,assertConfigured,body,cookies,digest,headerValue,id,json,originGuard,seal,setCookie,unseal} from './core.js';
-import {authFailure,authTokens,dataPayload,dateInput,makePages,sanitize,tripInput} from './upstream.js';
+import {authCode,authFailure,authTokens,dataPayload,dateInput,makePages,sanitize,tripInput} from './upstream.js';
 
 import {calendarWindow,inDownloadWindow,tripDate} from '../shared/dates.js';
 import {Leaderboard,vehicleIdentity} from './leaderboard.js';
@@ -16,7 +16,7 @@ export function createService(c,store,upstream){
   async function signedIn(req){const s=await session(req);if(s.stage!=='authenticated')throw new AppError('OTP_REQUIRED','Complete device verification first.',401);return s;}
   async function limitedAuth(req,phone){const ip=String(req.headers['x-vercel-forwarded-for']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0];await store.rate('login-ip:'+digest(c,ip),20,900);await store.rate('login-account:'+digest(c,phone),6,900);}
   async function complete(req,res,reply,account,maskedPhone,deviceId){const authorization=authTokens(reply);if(reply.status!==200||!authorization)authFailure(reply,'Verification');const s=await rotate(req,res,{stage:'authenticated',account,maskedPhone,deviceId,authorization,vehicles:null},c.sessionTTL);json(res,{authenticated:true,account:s.account,maskedPhone,parallel:c.parallel,demo:c.demo});}
-  async function sendOTP(s){await store.rate('otp-send:'+s.account,1,60);const reply=await upstream.request('sendOTP',{authorization:s.temporary});if(reply.status!==200||String(reply.data?.status).toLowerCase()!=='success')authFailure(reply,'Send OTP');}
+  async function sendOTP(s){await store.rate('otp-send:'+s.account,1,60);const reply=await upstream.request('sendOTP',{authorization:s.temporary});if(reply.status!==200||String(reply.data?.status).toLowerCase()!=='success')authFailure(reply,'Send OTP',[s.temporary]);}
 
   async function auth(req,res){
     assertConfigured(c);
@@ -33,7 +33,7 @@ export function createService(c,store,upstream){
         let reply=await upstream.request('login',{headers});
         if(reply.status===200&&/AE1016/i.test(String(reply.data?.message))&&input.replaceSession===true)reply=await upstream.request('login',{headers:{...headers,Cleartoken:'clearToken'}});
         if(reply.status!==200)authFailure(reply);
-        const code=String(reply.data?.Code||'');
+        const code=authCode(reply);
         if(code.toUpperCase()==='AE1500'){
           const temporary=reply.headers.get('x-amzn-remapped-authorization');if(!temporary)authFailure(reply);
           const challenge={stage:'otp',temporary:headerValue(temporary),deviceId,account,maskedPhone};await sendOTP(challenge);

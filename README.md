@@ -69,6 +69,8 @@ The deployment operator controls the server and encryption key, so use a deploym
 
 Device verification may sign out the user's mobile app. Replacing a conflicting existing session requires the explicit checkbox. Expired tokens require login again; automatic token refresh is not implemented. The stable browser device cookie reduces unnecessary new-device prompts but does not guarantee the upstream will accept a hosted client.
 
+If OTP delivery fails, the sign-in error includes Adrenox's HTTP status, a short protocol error code when available, and its redacted failure message. Both `Code` (login) and `code` (MFA) are recognized. Full response bodies and tokens are not logged or returned; failed sends are not automatically retried or treated as successful verification. This diagnostic handling does not guarantee SMS delivery by Adrenox.
+
 Detailed map tiles load from OpenFreeMap, which receives the IP address and viewed map area. Choose Offline for the bundled low-detail basemap. Trip files and Adrenox tokens are never sent to the map provider. All displayed times use IST. Replay uses packet timestamps; displayed GPS speeds are estimates, and undocumented raw field units are not invented.
 
 ## Development and verification

@@ -4,7 +4,7 @@ import {config,configured,seal,unseal,originGuard,setCookie} from '../server/cor
 import {MemoryStore} from '../server/store.js';
 import {createService} from '../server/service.js';
 import {DemoUpstream} from '../server/demo.js';
-import {makePages,sanitize,Upstream,dateInput} from '../server/upstream.js';
+import {authFailure,makePages,sanitize,Upstream,dateInput} from '../server/upstream.js';
 import {calendarWindow} from '../shared/dates.js';
 const c=config({ATLAS_LOCAL_DEV:'1',SESSION_SECRET:'a'.repeat(64)});
 function harness(upstream=new DemoUpstream()){
@@ -68,4 +68,38 @@ test('Vercel Upstash integration variables configure Redis without enabling loca
  assert(!configured(config({...env,KV_REST_API_TOKEN:'',KV_REST_API_READ_ONLY_TOKEN:'read-only'})));
  assert.doesNotThrow(()=>originGuard({headers:{origin:env.APP_ORIGIN,'content-type':'application/json'}},production));
  assert.throws(()=>originGuard({headers:{origin:'https://other.vercel.app','content-type':'application/json'}},production),e=>e.code==='ORIGIN_REJECTED');
+});
+
+test('OTP rejection exposes the upstream reason and status without credentials or personal fields',async()=>{
+ const demo=new DemoUpstream();let sends=0;
+ const h=harness({request:async(op,args)=>{
+  if(op!=='sendOTP')return demo.request(op,args);
+  sends++;
+  return {status:200,headers:new Headers(),data:{status:'Failure',code:'MFA400',message:`SMS delivery unavailable for 9999999999. ${args.authorization} eyJhbGciOiJIUzI1NiJ9.payload.signature https://example.test/token/secret`,jwt:'private-jwt',data:'private-account'}};
+ }});
+ await assert.rejects(()=>h.call('auth',{action:'login',phone:'9999999999',password:'demo'}),error=>{
+  assert.equal(error.code,'OTP_SEND_REJECTED');assert.equal(error.status,502);
+  assert.match(error.message,/SMS delivery unavailable/);assert.match(error.message,/Adrenox HTTP 200, code MFA400/);
+  for(const secret of ['9999999999','demo-temporary','eyJhbGciOiJIUzI1NiJ9','example.test','private-jwt','private-account'])assert(!error.message.includes(secret));
+  return true;
+ });
+ assert.equal(sends,1);assert.equal((await h.call('auth')).data.authenticated,false);
+ await assert.rejects(()=>h.call('vehicles'),e=>e.status===401);
+});
+test('OTP errors distinguish a rejected challenge, backend failure and lowercase rate-limit code',()=>{
+ for(const [reply,expected] of [
+  [{status:401,data:{}},{code:'OTP_SEND_REJECTED',status:401,text:/device-verification session/}],
+  [{status:503,data:{}},{code:'OTP_SEND_REJECTED',status:502,text:/Adrenox HTTP 503/}],
+  [{status:200,data:{code:'429'},retryAfter:120},{code:'UPSTREAM_RATE_LIMIT',status:429,retryAfter:120}],
+  [{status:200,data:{code:'AE1013'}},{code:'AE1013',status:502,text:/account is locked/}]
+ ])assert.throws(()=>authFailure(reply,'Send OTP'),e=>{assert.equal(e.code,expected.code);assert.equal(e.status,expected.status);if(expected.text)assert.match(e.message,expected.text);if(expected.retryAfter)assert.equal(e.retryAfter,expected.retryAfter);return true;});
+});
+test('lowercase device challenge uses the same OTP verification and never accepts an unsuccessful send',async()=>{
+ const demo=new DemoUpstream();
+ const h=harness({request:async(op,args)=>{const reply=await demo.request(op,args);if(op==='login')reply.data={code:'AE1500'};return reply;}});
+ assert.equal((await login(h)).data.authenticated,true);
+ for(const data of [{},{status:'Failure'},{status:'Success',code:'200'}]){
+  const h=harness({request:(op,args)=>op==='sendOTP'?Promise.resolve({status:503,data,headers:new Headers()}):demo.request(op,args)});
+  await assert.rejects(()=>h.call('auth',{action:'login',phone:'9999999999',password:'demo'}),e=>e.code==='OTP_SEND_REJECTED');
+ }
 });

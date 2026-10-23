@@ -27,11 +27,33 @@ export class Upstream {
     }catch(error){if(error instanceof AppError)throw error;throw new AppError(controller.signal.aborted?'UPSTREAM_TIMEOUT':'UPSTREAM_NETWORK','Adrenox could not be reached. Please try again.',503);}finally{clearTimeout(timer);}
   }
 }
-export function authFailure(reply,stage='Login'){
-  if(reply.status===429)throw new AppError('UPSTREAM_RATE_LIMIT','Adrenox has rate-limited this request. Please wait.',429,reply.retryAfter);
-  const text=String(reply.data?.Code||'')+' '+String(reply.data?.message||''),code=text.match(/\bAE\d{4,6}\b/i)?.[0]?.toUpperCase();
+// The MFA response model uses lowercase `code`; login uses `Code`.
+// Only short protocol error codes are safe to include in diagnostics.
+export function authCode(reply){return String(reply.data?.Code??reply.data?.code??'');}
+function otpFailureMessage(value,secrets){
+  if(typeof value!=='string')return '';
+  let text=value;
+  for(const secret of secrets)if(secret)text=text.split(secret).join('[redacted]');
+  return text.replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[redacted]')
+    .replace(/\b(?:Bearer|Basic)\s+\S+/gi,'[redacted]')
+    .replace(/\beyJ[\w.-]+/g,'[redacted]')
+    .replace(/[a-z\d_+/=-]{20,}/gi,'[redacted]')
+    .replace(/\b(?:\d[\s()-]*){4,}\b/g,'[redacted]')
+    .replace(/[<>\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim().slice(0,240);
+}
+export function authFailure(reply,stage='Login',secrets=[]){
+  const rawCode=authCode(reply),text=rawCode+' '+String(reply.data?.message||''),code=text.match(/\bAE\d{4,6}\b/i)?.[0]?.toUpperCase();
+  if(reply.status===429||Number(rawCode)===429||Number(reply.data?.statusCode)===429)throw new AppError('UPSTREAM_RATE_LIMIT','Adrenox has rate-limited this request. Please wait.',429,reply.retryAfter||60);
   const messages={AE1013:'Your Adrenox account is locked.',AE1014:'Your Adrenox account is deactivated.',AE10131:'Check your mobile number and password.',AE10132:'Check your mobile number and password.',AE1054:'This vehicle has been delinked.',AE1016:'Another Adrenox session is active. To replace it, enable the session-replacement option and sign in again.'};
   if(code==='AE1016')throw new AppError('SESSION_CONFLICT',messages[code],409);
+  if(stage==='Send OTP'){
+    const upstreamCode=/^(?:[A-Z]{1,8}[-_]?)?\d{2,6}$/i.test(rawCode)?rawCode.toUpperCase():code;
+    const reference=`Adrenox HTTP ${reply.status}${upstreamCode?', code '+upstreamCode:''}`;
+    const reason=otpFailureMessage(reply.data?.message,secrets);
+    const status=reply.status>=500?502:[401,403].includes(reply.status)?reply.status:502;
+    const fallback=[401,403].includes(reply.status)?'Adrenox rejected the device-verification session. Start a new sign-in.':'Adrenox did not confirm sending the OTP. Please try again later.';
+    throw new AppError(code||'OTP_SEND_REJECTED',`${messages[code]||fallback}${reason?' Adrenox says: '+reason:''} (${reference})`,status);
+  }
   throw new AppError(code||'AUTH_REJECTED',messages[code]||`${stage} was not accepted by Adrenox. Check your details and try again.`,reply.status>=500?502:401);
 }
 export function authTokens(reply){const auth=reply.headers.get('jwttoken'),refresh=reply.headers.get('refreshtoken');return auth&&refresh?headerValue(auth):null;}
