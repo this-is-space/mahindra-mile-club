@@ -71,6 +71,8 @@ Device verification may sign out the user's mobile app. Replacing a conflicting 
 
 If OTP delivery fails, the sign-in error includes Adrenox's HTTP status, a short protocol error code when available, and its redacted failure message. Both `Code` (login) and `code` (MFA) are recognized. Full response bodies and tokens are not logged or returned; failed sends are not automatically retried or treated as successful verification. This diagnostic handling does not guarantee SMS delivery by Adrenox.
 
+The observed Adrenox message “OTP generation has reached maximum limit for the day” is returned as `OTP_DAILY_LIMIT` (HTTP 429), even when Adrenox sends HTTP 200. Follow its instruction to try the next day. Its reset time is unknown, so no countdown or automatic retry is scheduled; this website cannot reset the upstream quota.
+
 Detailed map tiles load from OpenFreeMap, which receives the IP address and viewed map area. Choose Offline for the bundled low-detail basemap. Trip files and Adrenox tokens are never sent to the map provider. All displayed times use IST. Replay uses packet timestamps; displayed GPS speeds are estimates, and undocumented raw field units are not invented.
 
 ## Development and verification

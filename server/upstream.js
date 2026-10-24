@@ -43,6 +43,9 @@ function otpFailureMessage(value,secrets){
 }
 export function authFailure(reply,stage='Login',secrets=[]){
   const rawCode=authCode(reply),text=rawCode+' '+String(reply.data?.message||''),code=text.match(/\bAE\d{4,6}\b/i)?.[0]?.toUpperCase();
+  // Observed live: HTTP 200 with an unsuccessful MFA body, no numeric code.
+  // Adrenox does not disclose its reset time, so do not invent a retry countdown.
+  if(stage==='Send OTP'&&/OTP generation has reached maximum limit for the day/i.test(String(reply.data?.message||'')))throw new AppError('OTP_DAILY_LIMIT','Adrenox has reached its daily OTP limit. Please try again the next day. Adrenox did not provide an exact reset time.',429);
   if(reply.status===429||Number(rawCode)===429||Number(reply.data?.statusCode)===429)throw new AppError('UPSTREAM_RATE_LIMIT','Adrenox has rate-limited this request. Please wait.',429,reply.retryAfter||60);
   const messages={AE1013:'Your Adrenox account is locked.',AE1014:'Your Adrenox account is deactivated.',AE10131:'Check your mobile number and password.',AE10132:'Check your mobile number and password.',AE1054:'This vehicle has been delinked.',AE1016:'Another Adrenox session is active. To replace it, enable the session-replacement option and sign in again.'};
   if(code==='AE1016')throw new AppError('SESSION_CONFLICT',messages[code],409);

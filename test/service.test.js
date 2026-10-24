@@ -80,7 +80,7 @@ test('OTP rejection exposes the upstream reason and status without credentials o
  await assert.rejects(()=>h.call('auth',{action:'login',phone:'9999999999',password:'demo'}),error=>{
   assert.equal(error.code,'OTP_SEND_REJECTED');assert.equal(error.status,502);
   assert.match(error.message,/SMS delivery unavailable/);assert.match(error.message,/Adrenox HTTP 200, code MFA400/);
-  for(const secret of ['9999999999','demo-temporary','eyJhbGciOiJIUzI1NiJ9','example.test','private-jwt','private-account'])assert(!error.message.includes(secret));
+  for(const secret of ['9999999999','demo-challenge','eyJhbGciOiJIUzI1NiJ9','example.test','private-jwt','private-account'])assert(!error.message.includes(secret));
   return true;
  });
  assert.equal(sends,1);assert.equal((await h.call('auth')).data.authenticated,false);
@@ -93,6 +93,17 @@ test('OTP errors distinguish a rejected challenge, backend failure and lowercase
   [{status:200,data:{code:'429'},retryAfter:120},{code:'UPSTREAM_RATE_LIMIT',status:429,retryAfter:120}],
   [{status:200,data:{code:'AE1013'}},{code:'AE1013',status:502,text:/account is locked/}]
  ])assert.throws(()=>authFailure(reply,'Send OTP'),e=>{assert.equal(e.code,expected.code);assert.equal(e.status,expected.status);if(expected.text)assert.match(e.message,expected.text);if(expected.retryAfter)assert.equal(e.retryAfter,expected.retryAfter);return true;});
+});
+test('observed HTTP 200 daily OTP limit is reported without an invented reset time or retry',async()=>{
+ const demo=new DemoUpstream();let sends=0;
+ const h=harness({request:async(op,args)=>{
+  if(op!=='sendOTP')return demo.request(op,args);
+  sends++;return {status:200,headers:new Headers(),retryAfter:30,data:{status:'Failure',message:'OTP generation has reached maximum limit for the day. Please try next day'}};
+ }});
+ await assert.rejects(()=>h.call('auth',{action:'login',phone:'9999999999',password:'demo'}),e=>{
+  assert.equal(e.code,'OTP_DAILY_LIMIT');assert.equal(e.status,429);assert.equal(e.retryAfter,0);assert.match(e.message,/next day/);return true;
+ });
+ assert.equal(sends,1);assert.equal((await h.call('auth')).data.authenticated,false);
 });
 test('lowercase device challenge uses the same OTP verification and never accepts an unsuccessful send',async()=>{
  const demo=new DemoUpstream();
